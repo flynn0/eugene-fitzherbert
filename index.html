@@ -1,0 +1,922 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mandelbrot in Mojo — ASCII, SIMD &amp; GPU-Accelerated SVGA</title>
+  <meta name="description" content="Porting an ASCII Mandelbrot renderer from Python to Mojo with multi-core CPU SIMD, GPU acceleration via max.gpu, and a pure-Mojo baseline JPEG encoder." />
+  <style>
+    :root {
+      --bg: #070b14;
+      --bg-elev: #0e1525;
+      --bg-card: #121b2f;
+      --border: rgba(125, 175, 255, 0.16);
+      --text: #e6edf7;
+      --muted: #98a9c7;
+      --accent: #38bdf8;
+      --accent-2: #fbbf24;
+      --accent-3: #818cf8;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background:
+        radial-gradient(900px 500px at 15% -5%, rgba(56, 189, 248, 0.14), transparent 60%),
+        radial-gradient(750px 450px at 88% 8%, rgba(251, 191, 36, 0.10), transparent 60%),
+        var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+
+    a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+
+    a:hover {
+      text-decoration: underline;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0 1.5rem;
+    }
+
+    header.nav {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      backdrop-filter: blur(12px);
+      background: rgba(7, 11, 20, 0.8);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 64px;
+      gap: 1rem;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.6rem;
+      font-weight: 700;
+      font-size: 1.05rem;
+      color: var(--text);
+      letter-spacing: -0.01em;
+    }
+
+    .brand-badge {
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 0.18rem 0.55rem;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: var(--accent);
+    }
+
+    nav.links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1.25rem;
+      font-size: 0.92rem;
+    }
+
+    nav.links a {
+      color: var(--muted);
+    }
+
+    nav.links a:hover {
+      color: var(--text);
+      text-decoration: none;
+    }
+
+    .hero {
+      padding: 4.5rem 0 3rem;
+      display: grid;
+      grid-template-columns: 1.05fr 1fr;
+      gap: 2.5rem;
+      align-items: center;
+    }
+
+    @media (max-width: 900px) {
+      .hero {
+        grid-template-columns: 1fr;
+        padding-top: 2.75rem;
+      }
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      color: var(--accent-2);
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      margin-bottom: 0.9rem;
+    }
+
+    h1 {
+      font-size: clamp(2.1rem, 4.2vw, 3.25rem);
+      line-height: 1.12;
+      margin: 0 0 1.1rem;
+      letter-spacing: -0.025em;
+    }
+
+    .gradient-text {
+      background: linear-gradient(120deg, #38bdf8, #a5f3fc 48%, #fbbf24);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .lead {
+      color: var(--muted);
+      font-size: 1.08rem;
+      margin: 0 0 1.75rem;
+    }
+
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.85rem;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      padding: 0.7rem 1.2rem;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 0.94rem;
+      border: 1px solid var(--border);
+      transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+      cursor: pointer;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      color: #fff;
+      border-color: rgba(56, 189, 248, 0.5);
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-1px);
+      text-decoration: none;
+    }
+
+    .btn-secondary {
+      background: var(--bg-card);
+      color: var(--text);
+    }
+
+    .btn-secondary:hover {
+      border-color: rgba(56, 189, 248, 0.5);
+      text-decoration: none;
+    }
+
+    .showcase-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 1rem;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    }
+
+    .tab-bar {
+      display: flex;
+      gap: 0.4rem;
+      margin-bottom: 0.85rem;
+      flex-wrap: wrap;
+    }
+
+    .tab-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      padding: 0.42rem 0.78rem;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .tab-btn.active {
+      background: rgba(56, 189, 248, 0.14);
+      color: var(--accent);
+      border-color: rgba(56, 189, 248, 0.38);
+    }
+
+    .viewer-frame {
+      position: relative;
+      border-radius: 10px;
+      overflow: hidden;
+      background: #04070e;
+      aspect-ratio: 4 / 3;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .viewer-frame img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+
+    .ascii-preview {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      padding: 1rem;
+      overflow: auto;
+      font-family: var(--mono);
+      font-size: clamp(0.45rem, 1.05vw, 0.72rem);
+      line-height: 1.15;
+      color: #a5f3fc;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      white-space: pre;
+    }
+
+    .viewer-caption {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-top: 0.75rem;
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 1rem;
+      margin: 2rem 0 3.5rem;
+    }
+
+    @media (max-width: 820px) {
+      .stats-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    @media (max-width: 480px) {
+      .stats-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .stat {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.2rem 1.25rem;
+    }
+
+    .stat-label {
+      font-size: 0.8rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .stat-value {
+      font-size: 1.65rem;
+      font-weight: 700;
+      margin: 0.25rem 0 0.2rem;
+      color: var(--text);
+      font-family: var(--mono);
+    }
+
+    .stat-sub {
+      font-size: 0.82rem;
+      color: var(--accent);
+    }
+
+    section {
+      padding: 3rem 0;
+      border-top: 1px solid rgba(125, 175, 255, 0.09);
+    }
+
+    h2 {
+      font-size: 1.75rem;
+      margin: 0 0 0.6rem;
+      letter-spacing: -0.02em;
+    }
+
+    .section-intro {
+      color: var(--muted);
+      max-width: 72ch;
+      margin: 0 0 2rem;
+    }
+
+    .cards-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 1.25rem;
+    }
+
+    .cards-2 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 1.25rem;
+    }
+
+    @media (max-width: 850px) {
+      .cards-3, .cards-2 {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .card {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.4rem;
+    }
+
+    .card h3 {
+      margin: 0 0 0.55rem;
+      font-size: 1.1rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .card p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    .pill {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      padding: 0.15rem 0.5rem;
+      border-radius: 6px;
+      background: rgba(129, 140, 248, 0.15);
+      color: #c7d2fe;
+      border: 1px solid rgba(129, 140, 248, 0.3);
+    }
+
+    pre.code {
+      background: #060a12;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.15rem 1.25rem;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 0.83rem;
+      line-height: 1.55;
+      color: #dbeafe;
+      margin: 1rem 0 0;
+    }
+
+    .pipeline {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 0.9rem;
+      margin-top: 1.5rem;
+    }
+
+    @media (max-width: 850px) {
+      .pipeline {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+
+    @media (max-width: 520px) {
+      .pipeline {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .step-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1rem 1.1rem;
+    }
+
+    .step-num {
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      color: var(--accent-2);
+      margin-bottom: 0.35rem;
+    }
+
+    .step-box strong {
+      display: block;
+      margin-bottom: 0.3rem;
+      font-size: 0.96rem;
+    }
+
+    .step-box span {
+      font-size: 0.86rem;
+      color: var(--muted);
+      display: block;
+    }
+
+    .builder {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.4rem;
+      margin-top: 1.5rem;
+    }
+
+    .builder-controls {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 0.9rem;
+      margin-bottom: 1rem;
+    }
+
+    @media (max-width: 780px) {
+      .builder-controls {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .field label {
+      display: block;
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-bottom: 0.3rem;
+      font-family: var(--mono);
+    }
+
+    .field select, .field input {
+      width: 100%;
+      background: #070b14;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.5rem 0.65rem;
+      font-family: var(--mono);
+      font-size: 0.85rem;
+    }
+
+    .cmd-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      background: #050810;
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      border-radius: 10px;
+      padding: 0.8rem 1rem;
+      font-family: var(--mono);
+      font-size: 0.84rem;
+      overflow-x: auto;
+    }
+
+    .copy-btn {
+      flex-shrink: 0;
+      background: rgba(56, 189, 248, 0.16);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 7px;
+      padding: 0.38rem 0.75rem;
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      cursor: pointer;
+    }
+
+    .gallery-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.4rem;
+    }
+
+    @media (max-width: 820px) {
+      .gallery-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .gallery-item {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+    }
+
+    .gallery-item img {
+      width: 100%;
+      display: block;
+      aspect-ratio: 4 / 3;
+      object-fit: cover;
+    }
+
+    .gallery-meta {
+      padding: 1rem 1.2rem;
+    }
+
+    .gallery-meta h3 {
+      margin: 0 0 0.35rem;
+      font-size: 1.05rem;
+    }
+
+    .gallery-meta p {
+      margin: 0;
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 2.2rem 0 3rem;
+      color: var(--muted);
+      font-size: 0.9rem;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 1rem;
+    }
+  </style>
+</head>
+<body>
+  <header class="nav">
+    <div class="container nav-inner">
+      <a class="brand" href="#top">
+        <span>Mandelbrot in Mojo</span>
+        <span class="brand-badge">Mojo 1.2 · MAX 26.7</span>
+      </a>
+      <nav class="links">
+        <a href="#why-mojo">Why Mojo</a>
+        <a href="#gpu-acceleration">GPU &amp; SIMD</a>
+        <a href="#results">SVGA Results</a>
+        <a href="#cli">CLI Builder</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top" class="container">
+    <section class="hero" style="border-top: none;">
+      <div>
+        <div class="eyebrow">Python &rarr; Mojo Migration &middot; CPU SIMD &amp; GPU</div>
+        <h1>
+          Fractal rendering at <span class="gradient-text">systems speed</span>, from ASCII to SVGA.
+        </h1>
+        <p class="lead">
+          Originally a pure-Python standard-library terminal toy, this project now runs natively in
+          <strong>Mojo</strong>&mdash;preserving classic ASCII output while adding an
+          <strong>800&times;600 SVGA JPEG</strong> pipeline powered by one unified kernel across
+          multi-core CPU SIMD and GPU accelerators.
+        </p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="#results">Explore SVGA Renders</a>
+          <a class="btn btn-secondary" href="#gpu-acceleration">How Mojo GPU Works</a>
+        </div>
+      </div>
+
+      <div class="showcase-card">
+        <div class="tab-bar" role="tablist">
+          <button class="tab-btn active" data-tab="full" onclick="switchPreview('full', this)">SVGA Full Set (800&times;600)</button>
+          <button class="tab-btn" data-tab="seahorse" onclick="switchPreview('seahorse', this)">Seahorse Valley (Zoom)</button>
+          <button class="tab-btn" data-tab="ascii" onclick="switchPreview('ascii', this)">Terminal ASCII</button>
+        </div>
+        <div class="viewer-frame">
+          <img id="preview-img" src="assets/mandelbrot_svga.jpg" alt="800x600 SVGA Mandelbrot set rendered in Mojo" />
+          <pre id="preview-ascii" class="ascii-preview">                                                    
+                                :.                  
+                              :+@..                 
+                              :@@@.                 
+                        .@.@@@@@@@@@@. ...          
+                       ::@@@@@@@@@@@@@@*            
+                      -+@@@@@@@@@@@@@@@@:.          
+              =@@@@...*@@@@@@@@@@@@@@@@@@.          
+          . .-@@@@@@@:@@@@@@@@@@@@@@@@@@@           
+@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@.            
+          . .-@@@@@@@:@@@@@@@@@@@@@@@@@@@           
+              =@@@@...*@@@@@@@@@@@@@@@@@@.          
+                      -+@@@@@@@@@@@@@@@@:.          
+                       ::@@@@@@@@@@@@@@*            
+                        .@.@@@@@@@@@@. ...          
+                              :@@@.                 
+                              :+@..                 
+                                :.                  
+                                                    </pre>
+        </div>
+        <div class="viewer-caption">
+          <span id="preview-desc">center=(-0.68, 0.0), span=3.1, 300 iterations</span>
+          <span id="preview-meta">3.00 ms compute &middot; 140.3 KB JPEG</span>
+        </div>
+      </div>
+    </section>
+
+    <div class="stats-grid">
+      <div class="stat">
+        <div class="stat-label">SVGA Resolution</div>
+        <div class="stat-value">800 &times; 600</div>
+        <div class="stat-sub">480,000 pixels &middot; 1.44 MB RGB</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Compute Time (CPU SIMD)</div>
+        <div class="stat-value">3.00 ms</div>
+        <div class="stat-sub">8-wide Float32 SIMD &times; 12 threads</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">GPU Thread Grid</div>
+        <div class="stat-value">486,400</div>
+        <div class="stat-sub">50&times;38 blocks of 16&times;16 threads</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Runtime Dependencies</div>
+        <div class="stat-value">Zero</div>
+        <div class="stat-sub">Pure-Mojo baseline JFIF/JPEG encoder</div>
+      </div>
+    </div>
+
+    <section id="why-mojo">
+      <h2>Why Port an ASCII Python Script to Mojo?</h2>
+      <p class="section-intro">
+        In Python, computing escape times pixel-by-pixel inside nested <code>for</code> loops executes through interpreter dispatch on one core at a time. Mojo keeps the readable syntax while compiling straight to machine code with explicit SIMD vectors, zero-cost abstractions, and native GPU kernel support.
+      </p>
+
+      <div class="cards-3">
+        <div class="card">
+          <h3>One Kernel, Dual Targets <span class="pill">SIMD[W]</span></h3>
+          <p>
+            <code>_mandelbrot_color_simd[W: Int]</code> is parameterized over vector width <code>W</code>. On CPU it runs with <code>W = simd_width_of[DType.float32]()</code> (8 pixels per instruction on AVX2); on GPU each thread runs <code>W = 1</code>.
+          </p>
+        </div>
+        <div class="card">
+          <h3>Zero-Overhead Parallelism <span class="pill">parallelize</span></h3>
+          <p>
+            On CPU, <code>max.algorithm.parallelize</code> distributes image rows across all physical and logical cores with a lightweight unified closure capture (<code>{imm ...}</code>), avoiding Python&rsquo;s GIL and multiprocessing serialization overhead.
+          </p>
+        </div>
+        <div class="card">
+          <h3>Pure-Mojo JPEG Pipeline <span class="pill">JFIF 4:4:4</span></h3>
+          <p>
+            <code>mandelbrot/jpeg.mojo</code> encodes the rendered RGB buffer directly into a baseline JFIF <code>.jpg</code> file using RGB&rarr;YCbCr conversion, separable 8&times;8 2D Forward DCT, and Annex K Huffman bit-packing&mdash;no Pillow or <code>libjpeg</code> required.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section id="gpu-acceleration">
+      <h2>GPU Acceleration with Mojo &amp; MAX</h2>
+      <p class="section-intro">
+        Mojo treats GPU kernels as first-class functions in the same language and module as your CPU code. Using <code>max.gpu</code> and <code>DeviceContext</code>, the host launches 2D thread blocks across CUDA (NVIDIA), ROCm (AMD), or Metal (Apple Silicon) targets without writing separate C++/CUDA source files.
+      </p>
+
+      <div class="pipeline">
+        <div class="step-box">
+          <div class="step-num">01 / COMPILE-TIME CHECK</div>
+          <strong><code>comptime if has_accelerator()</code></strong>
+          <span>Detects GPU availability at compile time and eliminates dead accelerator code when targeting CPU-only environments.</span>
+        </div>
+        <div class="step-box">
+          <div class="step-num">02 / DEVICE MEMORY</div>
+          <strong><code>DeviceContext</code> Buffers</strong>
+          <span>Allocates a <code>1.44 MB</code> <code>UInt8</code> buffer on the GPU (<code>enqueue_create_buffer</code>) and a pinned host transfer buffer.</span>
+        </div>
+        <div class="step-box">
+          <div class="step-num">03 / KERNEL DISPATCH</div>
+          <strong>2D Grid &times; 16&times;16 Blocks</strong>
+          <span>Each GPU thread reads <code>global_idx.x</code> &amp; <code>global_idx.y</code>, executes the analytical cardioid check + escape loop, and writes RGB.</span>
+        </div>
+        <div class="step-box">
+          <div class="step-num">04 / SYNC &amp; ENCODE</div>
+          <strong><code>enqueue_copy</code> &amp; JPEG</strong>
+          <span>Synchronizes the device stream, reads the RGB frame back to host memory, and writes the SVGA JPEG to disk.</span>
+        </div>
+      </div>
+
+      <div class="cards-2" style="margin-top: 1.5rem;">
+        <div class="card">
+          <h3>GPU Kernel (<code>mandelbrot/renderer.mojo</code>)</h3>
+          <pre class="code">def _mandelbrot_rgb_gpu_kernel(
+    out_ptr: Pointer[UInt8, MutAnyOrigin],
+    width: Int32, height: Int32, max_iterations: Int32,
+    x_min: Float32, x_step: Float32,
+    y_max: Float32, y_step: Float32,
+):
+    var px = Int32(global_idx.x)
+    var py = Int32(global_idx.y)
+    if px &gt;= width or py &gt;= height:
+        return
+
+    var cr = SIMD[DType.float32, 1](x_min + Float32(px) * x_step)
+    var ci = SIMD[DType.float32, 1](y_max - Float32(py) * y_step)
+    var r, g, b = _mandelbrot_color_simd[1](cr, ci, max_iterations)
+
+    var base = Int(py * width + px) * 3
+    out_ptr[unsafe_offset=base] = r[0]
+    out_ptr[unsafe_offset=base + 1] = g[0]
+    out_ptr[unsafe_offset=base + 2] = b[0]</pre>
+        </div>
+
+        <div class="card">
+          <h3>Host Launch &amp; Auto-Fallback</h3>
+          <pre class="code">with DeviceContext() as ctx:
+    var dev_buf = ctx.enqueue_create_buffer[DType.uint8](total_bytes)
+    var host_buf = ctx.enqueue_create_host_buffer[DType.uint8](total_bytes)
+
+    comptime block_dim = 16
+    var grid_x = (width + block_dim - 1) // block_dim
+    var grid_y = (height + block_dim - 1) // block_dim
+
+    ctx.enqueue_function[_mandelbrot_rgb_gpu_kernel](
+        dev_buf, Int32(width), Int32(height),
+        Int32(max_iterations), x_min, x_step, y_max, y_step,
+        grid_dim=(grid_x, grid_y),
+        block_dim=(block_dim, block_dim),
+    )
+    ctx.enqueue_copy(dst_buf=host_buf, src_buf=dev_buf)
+    ctx.synchronize()</pre>
+        </div>
+      </div>
+    </section>
+
+    <section id="results">
+      <h2>Rendered SVGA Results &amp; Visual Details</h2>
+      <p class="section-intro">
+        Both SVGA (800&times;600) examples below were computed using smooth continuous escape-time coloring (<code>&nu; = log2(log2(|z|&sup2;) / 2)</code> with bailout radius <code>|z|&sup2; &gt; 256</code>) and a periodic cosine palette, eliminating integer-iteration color banding while skipping main cardioid and period-2 bulb interior points in <code>O(1)</code>.
+      </p>
+
+      <div class="gallery-grid">
+        <article class="gallery-item">
+          <img src="assets/mandelbrot_svga.jpg" alt="Full Mandelbrot set SVGA render" />
+          <div class="gallery-meta">
+            <h3>Full Mandelbrot Set &mdash; 800&times;600 SVGA</h3>
+            <p>
+              <code>center=(-0.68, 0.0)</code> &middot; <code>span_x=3.1</code> &middot; <code>300</code> iterations &middot; quality <code>94</code>.
+              Measured on Intel i7-8700 (6C/12T, AVX2): <strong>3.00 ms</strong> compute + <strong>82.48 ms</strong> pure-Mojo JPEG encode (<strong>140,273 bytes</strong>).
+            </p>
+          </div>
+        </article>
+
+        <article class="gallery-item">
+          <img src="assets/seahorse_svga.jpg" alt="Seahorse Valley zoom SVGA render" />
+          <div class="gallery-meta">
+            <h3>Seahorse Valley Zoom &mdash; 800&times;600 SVGA</h3>
+            <p>
+              <code>center=(-0.743643887, 0.131825904)</code> &middot; <code>span_x=0.015</code> &middot; <code>512</code> iterations &middot; quality <code>94</code>.
+              Measured on Intel i7-8700: <strong>12.96 ms</strong> compute + <strong>87.72 ms</strong> JPEG encode (<strong>490,967 bytes</strong>).
+            </p>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section id="cli">
+      <h2>Interactive CLI Command Builder</h2>
+      <p class="section-intro">
+        Configure resolution, compute backend, and complex-plane viewport to generate the exact <code>mojo run</code> command.
+      </p>
+
+      <div class="builder">
+        <div class="builder-controls">
+          <div class="field">
+            <label for="opt-preset">Preset</label>
+            <select id="opt-preset" onchange="applyPreset()">
+              <option value="svga">SVGA Full Set (800&times;600)</option>
+              <option value="seahorse">Seahorse Valley Zoom (800&times;600)</option>
+              <option value="ascii">Classic ASCII (80&times;24)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="opt-backend">Backend</label>
+            <select id="opt-backend" onchange="updateCmd()">
+              <option value="auto">auto (GPU if active, else CPU)</option>
+              <option value="cpu">cpu (Multi-core SIMD)</option>
+              <option value="gpu">gpu (DeviceContext kernel)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="opt-iters">Max Iterations</label>
+            <input id="opt-iters" type="number" min="10" max="5000" value="300" oninput="updateCmd()" />
+          </div>
+          <div class="field">
+            <label for="opt-out">Output JPEG Path</label>
+            <input id="opt-out" type="text" value="mandelbrot_svga.jpg" oninput="updateCmd()" />
+          </div>
+        </div>
+
+        <div class="cmd-bar">
+          <code id="cmd-text">mojo run -I . main.mojo --svga --backend auto --iterations 300 --benchmark -o mandelbrot_svga.jpg</code>
+          <button class="copy-btn" onclick="copyCmd(this)">Copy</button>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <span>Mandelbrot in Mojo &middot; Apache 2.0 License</span>
+      <span>Built with Mojo 1.2 &amp; MAX 26.7 &middot; Deployed via GitHub Pages</span>
+    </footer>
+  </main>
+
+  <script>
+    const PREVIEWS = {
+      full: {
+        img: "assets/mandelbrot_svga.jpg",
+        desc: "center=(-0.68, 0.0), span=3.1, 300 iterations",
+        meta: "3.00 ms compute · 140.3 KB JPEG"
+      },
+      seahorse: {
+        img: "assets/seahorse_svga.jpg",
+        desc: "center=(-0.743643887, 0.131825904), span=0.015, 512 iterations",
+        meta: "12.96 ms compute · 491.0 KB JPEG"
+      },
+      ascii: {
+        img: null,
+        desc: "width=52, height=19, 100 iterations",
+        meta: "stdout terminal ASCII mode"
+      }
+    };
+
+    function switchPreview(key, btn) {
+      document.querySelectorAll(".tab-btn").forEach((el) => el.classList.remove("active"));
+      btn.classList.add("active");
+
+      const data = PREVIEWS[key];
+      const img = document.getElementById("preview-img");
+      const ascii = document.getElementById("preview-ascii");
+
+      if (data.img) {
+        img.src = data.img;
+        img.style.display = "block";
+        ascii.style.display = "none";
+      } else {
+        img.style.display = "none";
+        ascii.style.display = "flex";
+      }
+      document.getElementById("preview-desc").textContent = data.desc;
+      document.getElementById("preview-meta").textContent = data.meta;
+    }
+
+    function applyPreset() {
+      const preset = document.getElementById("opt-preset").value;
+      const iters = document.getElementById("opt-iters");
+      const out = document.getElementById("opt-out");
+      if (preset === "svga") {
+        iters.value = 300;
+        out.value = "mandelbrot_svga.jpg";
+      } else if (preset === "seahorse") {
+        iters.value = 512;
+        out.value = "seahorse_svga.jpg";
+      } else {
+        iters.value = 100;
+      }
+      updateCmd();
+    }
+
+    function updateCmd() {
+      const preset = document.getElementById("opt-preset").value;
+      const backend = document.getElementById("opt-backend").value;
+      const iters = document.getElementById("opt-iters").value || "256";
+      const out = document.getElementById("opt-out").value || "mandelbrot_svga.jpg";
+
+      let cmd = "mojo run -I . main.mojo";
+      if (preset === "ascii") {
+        cmd += ` --width 80 --height 24 --iterations ${iters}`;
+      } else if (preset === "seahorse") {
+        cmd += ` --svga --backend ${backend} --center-x -0.743643887 --center-y 0.131825904 --span-x 0.015 --iterations ${iters} --quality 94 --benchmark -o ${out}`;
+      } else {
+        cmd += ` --svga --backend ${backend} --iterations ${iters} --benchmark -o ${out}`;
+      }
+      document.getElementById("cmd-text").textContent = cmd;
+    }
+
+    function copyCmd(btn) {
+      const text = document.getElementById("cmd-text").textContent;
+      navigator.clipboard.writeText(text).then(() => {
+        btn.textContent = "Copied!";
+        setTimeout(() => (btn.textContent = "Copy"), 1500);
+      });
+    }
+  </script>
+</body>
+</html>

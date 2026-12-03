@@ -1,0 +1,12 @@
+title: Mandelbrot in Mojo
+exclude:
+  - .venv
+  - .pixi
+  - .mojo_cache
+  - mandelbrot
+  - tests
+  - main.mojo
+  - pixi.toml
+  - pyproject.toml
+  - README.md
+  - LICENSE
