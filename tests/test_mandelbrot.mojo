@@ -121,5 +121,39 @@ def test_gpu_backend_handles_availability() raises:
             _ = compute_mandelbrot_rgb(cfg, stats)
 
 
+def test_high_iteration_zoom_regions() raises:
+    var elephant_stats = RenderStats()
+    var elephant_rgb = compute_mandelbrot_rgb(
+        MandelbrotConfig(
+            width=32,
+            height=24,
+            max_iterations=4096,
+            center_x=0.2745,
+            center_y=0.0048,
+            span_x=0.0085,
+            backend=Backend.CPU,
+        ),
+        elephant_stats,
+    )
+    assert_equal(len(elephant_rgb), 32 * 24 * 3)
+    assert_true(elephant_stats.compute_ms > 0.0)
+
+    var minibrot_stats = RenderStats()
+    var minibrot_rgb = compute_mandelbrot_rgb(
+        MandelbrotConfig(
+            width=32,
+            height=24,
+            max_iterations=4096,
+            center_x=-0.1575,
+            center_y=1.0328,
+            span_x=0.024,
+            backend=Backend.CPU,
+        ),
+        minibrot_stats,
+    )
+    assert_equal(len(minibrot_rgb), 32 * 24 * 3)
+    assert_true(minibrot_stats.compute_ms > 0.0)
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

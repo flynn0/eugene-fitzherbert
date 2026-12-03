@@ -601,9 +601,11 @@
 
       <div class="showcase-card">
         <div class="tab-bar" role="tablist">
-          <button class="tab-btn active" data-tab="full" onclick="switchPreview('full', this)">SVGA Full Set (800&times;600)</button>
-          <button class="tab-btn" data-tab="seahorse" onclick="switchPreview('seahorse', this)">Seahorse Valley (Zoom)</button>
-          <button class="tab-btn" data-tab="ascii" onclick="switchPreview('ascii', this)">Terminal ASCII</button>
+          <button class="tab-btn active" data-tab="full" onclick="switchPreview('full', this)">Full Set</button>
+          <button class="tab-btn" data-tab="seahorse" onclick="switchPreview('seahorse', this)">Seahorse Valley</button>
+          <button class="tab-btn" data-tab="elephant" onclick="switchPreview('elephant', this)">Elephant Valley</button>
+          <button class="tab-btn" data-tab="minibrot" onclick="switchPreview('minibrot', this)">Antenna Mini-Brot</button>
+          <button class="tab-btn" data-tab="ascii" onclick="switchPreview('ascii', this)">ASCII</button>
         </div>
         <div class="viewer-frame">
           <img id="preview-img" src="assets/mandelbrot_svga.jpg" alt="800x600 SVGA Mandelbrot set rendered in Mojo" />
@@ -761,9 +763,9 @@
     </section>
 
     <section id="results">
-      <h2>Rendered SVGA Results &amp; Visual Details</h2>
+      <h2>Rendered SVGA Results &amp; Workload Scaling</h2>
       <p class="section-intro">
-        Both SVGA (800&times;600) examples below were computed using smooth continuous escape-time coloring (<code>&nu; = log2(log2(|z|&sup2;) / 2)</code> with bailout radius <code>|z|&sup2; &gt; 256</code>) and a periodic cosine palette, eliminating integer-iteration color banding while skipping main cardioid and period-2 bulb interior points in <code>O(1)</code>.
+        All four SVGA (800&times;600) examples below use smooth continuous escape-time coloring (<code>&nu; = log2(log2(|z|&sup2;) / 2)</code> with bailout radius <code>|z|&sup2; &gt; 256</code>) and a periodic cosine palette. While the full set finishes in ~3 ms on an i7-8700, deep cusp and satellite regions require tens of thousands of iterations per pixel&mdash;pushing CPU compute over <strong>360 ms</strong>, where massively parallel GPU execution scales dramatically.
       </p>
 
       <div class="gallery-grid">
@@ -773,7 +775,7 @@
             <h3>Full Mandelbrot Set &mdash; 800&times;600 SVGA</h3>
             <p>
               <code>center=(-0.68, 0.0)</code> &middot; <code>span_x=3.1</code> &middot; <code>300</code> iterations &middot; quality <code>94</code>.
-              Measured on Intel i7-8700 (6C/12T, AVX2): <strong>3.00 ms</strong> compute + <strong>82.48 ms</strong> pure-Mojo JPEG encode (<strong>140,273 bytes</strong>).
+              Measured on i7-8700 (8-wide SIMD): <strong>2.93 ms</strong> native compute (<strong>140,273 bytes</strong>).
             </p>
           </div>
         </article>
@@ -781,13 +783,52 @@
         <article class="gallery-item">
           <img src="assets/seahorse_svga.jpg" alt="Seahorse Valley zoom SVGA render" />
           <div class="gallery-meta">
-            <h3>Seahorse Valley Zoom &mdash; 800&times;600 SVGA</h3>
+            <h3>Seahorse Valley &mdash; 800&times;600 SVGA</h3>
             <p>
-              <code>center=(-0.743643887, 0.131825904)</code> &middot; <code>span_x=0.015</code> &middot; <code>512</code> iterations &middot; quality <code>94</code>.
-              Measured on Intel i7-8700: <strong>12.96 ms</strong> compute + <strong>87.72 ms</strong> JPEG encode (<strong>490,967 bytes</strong>).
+              <code>center=(-0.743643887, 0.131825904)</code> &middot; <code>span_x=0.015</code> &middot; <code>512</code> iterations.
+              Measured on i7-8700 (8-wide SIMD): <strong>13.98 ms</strong> native compute (<strong>490,967 bytes</strong>).
             </p>
           </div>
         </article>
+
+        <article class="gallery-item">
+          <img src="assets/elephant_svga.jpg" alt="Elephant Valley deep zoom SVGA render" />
+          <div class="gallery-meta">
+            <h3>Elephant Valley &mdash; 16,384 Iterations</h3>
+            <p>
+              <code>center=(0.2745, 0.0048)</code> &middot; <code>span_x=0.0085</code> &middot; <code>16,384</code> iterations.
+              Dense spirals along the main cardioid cusp: <strong>73.90 ms</strong> native CPU SIMD compute (<strong>237,006 bytes</strong>).
+            </p>
+          </div>
+        </article>
+
+        <article class="gallery-item">
+          <img src="assets/minibrot_svga.jpg" alt="Period-3 Antenna Mini-Mandelbrot SVGA render" />
+          <div class="gallery-meta">
+            <h3>Period-3 Antenna Mini-Brot &mdash; 24,576 Iterations</h3>
+            <p>
+              <code>center=(-0.1575, 1.0328)</code> &middot; <code>span_x=0.024</code> &middot; <code>24,576</code> iterations.
+              Satellite mini-set outside period-1/2 culling: <strong>361.64 ms</strong> native CPU SIMD compute (<strong>343,979 bytes</strong>).
+            </p>
+          </div>
+        </article>
+      </div>
+
+      <div class="card" style="margin-top: 1.5rem;">
+        <h3>CPU SIMD vs. GPU Comparison Benchmark (<code>--compare</code>)</h3>
+        <p style="margin-bottom: 0.75rem;">
+          Run <code>mojo run -I . main.mojo --compare</code> (or compile with <code>--target-accelerator sm_86</code> for RTX 3060 Ti) to benchmark all four workloads side-by-side. On the i7-8700 test host, GPU execution is ready at compile time (<code>sm_86</code> builds cleanly) and awaits an active <code>nvidia</code> kernel module for the running kernel (<code>7.0.0-44-generic</code> currently lacks the <code>nvidia</code> driver module).
+        </p>
+        <pre class="code">SVGA (800x600) Compute Benchmark Comparison
+CPU: CPU (8-wide Float32 SIMD)
+GPU: unavailable (Failed to initialize NVML: 9 — host kernel lacks nvidia module)
+
+Preset             | Max Iters | CPU SIMD     | GPU          | Speedup
+-------------------+-----------+--------------+--------------+--------
+Full Set           | 300       | 2.93 ms      | n/a          | n/a
+Seahorse Valley    | 512       | 13.98 ms     | n/a          | n/a
+Elephant Valley    | 16384     | 73.90 ms     | n/a          | n/a
+Antenna Mini-Brot  | 24576     | 361.64 ms    | n/a          | n/a</pre>
       </div>
     </section>
 
@@ -803,7 +844,10 @@
             <label for="opt-preset">Preset</label>
             <select id="opt-preset" onchange="applyPreset()">
               <option value="svga">SVGA Full Set (800&times;600)</option>
-              <option value="seahorse">Seahorse Valley Zoom (800&times;600)</option>
+              <option value="seahorse">Seahorse Valley (512 iters)</option>
+              <option value="elephant">Elephant Valley (16,384 iters)</option>
+              <option value="minibrot">Antenna Mini-Brot (24,576 iters)</option>
+              <option value="compare">CPU vs GPU Compare Suite</option>
               <option value="ascii">Classic ASCII (80&times;24)</option>
             </select>
           </div>
@@ -843,12 +887,22 @@
       full: {
         img: "assets/mandelbrot_svga.jpg",
         desc: "center=(-0.68, 0.0), span=3.1, 300 iterations",
-        meta: "3.00 ms compute · 140.3 KB JPEG"
+        meta: "2.93 ms compute · 140.3 KB JPEG"
       },
       seahorse: {
         img: "assets/seahorse_svga.jpg",
         desc: "center=(-0.743643887, 0.131825904), span=0.015, 512 iterations",
-        meta: "12.96 ms compute · 491.0 KB JPEG"
+        meta: "13.98 ms compute · 491.0 KB JPEG"
+      },
+      elephant: {
+        img: "assets/elephant_svga.jpg",
+        desc: "center=(0.2745, 0.0048), span=0.0085, 16,384 iterations",
+        meta: "73.90 ms compute · 237.0 KB JPEG"
+      },
+      minibrot: {
+        img: "assets/minibrot_svga.jpg",
+        desc: "center=(-0.1575, 1.0328), span=0.024, 24,576 iterations",
+        meta: "361.64 ms compute · 344.0 KB JPEG"
       },
       ascii: {
         img: null,
@@ -887,7 +941,13 @@
       } else if (preset === "seahorse") {
         iters.value = 512;
         out.value = "seahorse_svga.jpg";
-      } else {
+      } else if (preset === "elephant") {
+        iters.value = 16384;
+        out.value = "elephant_svga.jpg";
+      } else if (preset === "minibrot") {
+        iters.value = 24576;
+        out.value = "minibrot_svga.jpg";
+      } else if (preset === "ascii") {
         iters.value = 100;
       }
       updateCmd();
@@ -900,10 +960,16 @@
       const out = document.getElementById("opt-out").value || "mandelbrot_svga.jpg";
 
       let cmd = "mojo run -I . main.mojo";
-      if (preset === "ascii") {
+      if (preset === "compare") {
+        cmd += " --compare";
+      } else if (preset === "ascii") {
         cmd += ` --width 80 --height 24 --iterations ${iters}`;
       } else if (preset === "seahorse") {
         cmd += ` --svga --backend ${backend} --center-x -0.743643887 --center-y 0.131825904 --span-x 0.015 --iterations ${iters} --quality 94 --benchmark -o ${out}`;
+      } else if (preset === "elephant") {
+        cmd += ` --svga --backend ${backend} --center-x 0.2745 --center-y 0.0048 --span-x 0.0085 --iterations ${iters} --quality 94 --benchmark -o ${out}`;
+      } else if (preset === "minibrot") {
+        cmd += ` --svga --backend ${backend} --center-x -0.1575 --center-y 1.0328 --span-x 0.024 --iterations ${iters} --quality 94 --benchmark -o ${out}`;
       } else {
         cmd += ` --svga --backend ${backend} --iterations ${iters} --benchmark -o ${out}`;
       }

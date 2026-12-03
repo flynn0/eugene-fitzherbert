@@ -12,5 +12,6 @@ max = ">=26.7.0"
 [tasks]
 ascii = "mojo run -I . main.mojo"
 svga = "mojo run -I . main.mojo --svga --benchmark"
+compare = "mojo run -I . main.mojo --compare"
 test = "mojo run -I . tests/test_mandelbrot.mojo"
 build = "mojo build -I . main.mojo -o mandelbrot-cli"

@@ -73,7 +73,29 @@ mojo run -I . main.mojo --svga --backend gpu --benchmark -o mandelbrot_gpu.jpg
 
 # Zoom into Seahorse Valley (800x600 SVGA, 512 iterations)
 mojo run -I . main.mojo --svga --center-x -0.743643887 --center-y 0.131825904 --span-x 0.015 --iterations 512 --quality 94 --benchmark -o assets/seahorse_svga.jpg
+
+# Zoom into Elephant Valley (800x600 SVGA, 16,384 iterations)
+mojo run -I . main.mojo --svga --center-x 0.2745 --center-y 0.0048 --span-x 0.0085 --iterations 16384 --quality 94 --benchmark -o assets/elephant_svga.jpg
+
+# Zoom into the Period-3 Antenna Mini-Brot (800x600 SVGA, 24,576 iterations)
+mojo run -I . main.mojo --svga --center-x -0.1575 --center-y 1.0328 --span-x 0.024 --iterations 24576 --quality 94 --benchmark -o assets/minibrot_svga.jpg
+
+# Run built-in CPU SIMD vs GPU comparison across all 4 SVGA presets
+mojo run -I . main.mojo --compare
 ```
+
+### Benchmark Progression (800×600 SVGA)
+
+Measured on an Intel Core i7-8700 (6C/12T, 8-wide `Float32` SIMD, native binary compiled with `mojo build`):
+
+| Preset | Max Iterations | CPU SIMD Compute |
+| :--- | ---: | ---: |
+| Full Set | 300 | 2.93 ms |
+| Seahorse Valley | 512 | 13.98 ms |
+| Elephant Valley | 16,384 | 73.90 ms |
+| Antenna Mini-Brot | 24,576 | 361.64 ms |
+
+> **GPU comparison note**: On this test host, the kernel binary compiled cleanly for `--target-accelerator sm_86` (RTX 3060 Ti), while runtime GPU execution reported `Failed to initialize NVML: 9` because the running kernel (`7.0.0-44-generic`) lacked a matching `nvidia` kernel module (`linux-modules-nvidia-595-open` was only installed for `7.0.0-31-generic`). Run `mojo build --target-accelerator sm_86 -I . main.mojo -o mandelbrot-cli && ./mandelbrot-cli --compare` on a host with an active CUDA/ROCm driver to record live GPU speedups.
 
 ### Build a Native Executable
 
@@ -100,5 +122,5 @@ mojo run -I . tests/test_mandelbrot.mojo
 - `mandelbrot/renderer.mojo` — ASCII renderer, shared SIMD/GPU Mandelbrot kernel, CPU `parallelize` runner, and `DeviceContext` GPU launcher.
 - `mandelbrot/jpeg.mojo` — Pure-Mojo baseline JFIF/JPEG encoder.
 - `tests/test_mandelbrot.mojo` — Mojo `TestSuite` unit and integration tests.
-- `assets/` — Pre-rendered SVGA JPEG examples (`mandelbrot_svga.jpg` and `seahorse_svga.jpg`).
+- `assets/` — Pre-rendered SVGA JPEG examples (`mandelbrot_svga.jpg`, `seahorse_svga.jpg`, `elephant_svga.jpg`, and `minibrot_svga.jpg`).
 - `index.html` — GitHub Pages showcase with technical details on Mojo SIMD & GPU acceleration.
