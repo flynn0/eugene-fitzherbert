@@ -1,5 +1,8 @@
 # Mandelbrot in Mojo 🔥
 
+[![License](https://img.shields.io/github/license/flynn0/eugene-fitzherbert)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/flynn0/eugene-fitzherbert)](https://github.com/flynn0/eugene-fitzherbert/releases/latest)
+
 A high-performance Mandelbrot set renderer written in **Mojo** (`mojo 1.2` / `max 26.7`), migrated from the original pure-Python ASCII renderer. Supports classic terminal **ASCII** output as well as **800×600 SVGA JPEG** image generation using **multi-core CPU SIMD** and **GPU acceleration** (`max.gpu`), with a zero-dependency pure-Mojo baseline JPEG encoder.
 
 ![SVGA Mandelbrot rendered in Mojo](assets/mandelbrot_svga.jpg)
