@@ -643,9 +643,9 @@
         <div class="stat-sub">480,000 pixels &middot; 1.44 MB RGB</div>
       </div>
       <div class="stat">
-        <div class="stat-label">Compute Time (CPU SIMD)</div>
-        <div class="stat-value">3.00 ms</div>
-        <div class="stat-sub">8-wide Float32 SIMD &times; 12 threads</div>
+        <div class="stat-label">RTX 3060 Ti Peak Speedup</div>
+        <div class="stat-value">43.6&times;</div>
+        <div class="stat-sub">8.65 ms GPU vs 376.92 ms CPU SIMD</div>
       </div>
       <div class="stat">
         <div class="stat-label">GPU Thread Grid</div>
@@ -775,7 +775,7 @@
             <h3>Full Mandelbrot Set &mdash; 800&times;600 SVGA</h3>
             <p>
               <code>center=(-0.68, 0.0)</code> &middot; <code>span_x=3.1</code> &middot; <code>300</code> iterations &middot; quality <code>94</code>.
-              Measured on i7-8700 (8-wide SIMD): <strong>2.93 ms</strong> native compute (<strong>140,273 bytes</strong>).
+              CPU SIMD: <strong>3.02 ms</strong> vs. RTX 3060 Ti: <strong>1.01 ms</strong> (<strong>3.0&times;</strong>; native <code>sm_86</code>: <strong>0.98 ms</strong> / <strong>4.4&times;</strong>).
             </p>
           </div>
         </article>
@@ -786,7 +786,7 @@
             <h3>Seahorse Valley &mdash; 800&times;600 SVGA</h3>
             <p>
               <code>center=(-0.743643887, 0.131825904)</code> &middot; <code>span_x=0.015</code> &middot; <code>512</code> iterations.
-              Measured on i7-8700 (8-wide SIMD): <strong>13.98 ms</strong> native compute (<strong>490,967 bytes</strong>).
+              CPU SIMD: <strong>12.58 ms</strong> vs. RTX 3060 Ti: <strong>1.16 ms</strong> (<strong>10.8&times;</strong>; native <code>sm_86</code>: <strong>1.15 ms</strong> / <strong>14.1&times;</strong>).
             </p>
           </div>
         </article>
@@ -797,7 +797,7 @@
             <h3>Elephant Valley &mdash; 16,384 Iterations</h3>
             <p>
               <code>center=(0.2745, 0.0048)</code> &middot; <code>span_x=0.0085</code> &middot; <code>16,384</code> iterations.
-              Dense spirals along the main cardioid cusp: <strong>73.90 ms</strong> native CPU SIMD compute (<strong>237,006 bytes</strong>).
+              CPU SIMD: <strong>71.73 ms</strong> vs. RTX 3060 Ti: <strong>2.68 ms</strong> (<strong>26.8&times;</strong>; native <code>sm_86</code>: <strong>2.63 ms</strong> / <strong>27.8&times;</strong>).
             </p>
           </div>
         </article>
@@ -808,27 +808,27 @@
             <h3>Period-3 Antenna Mini-Brot &mdash; 24,576 Iterations</h3>
             <p>
               <code>center=(-0.1575, 1.0328)</code> &middot; <code>span_x=0.024</code> &middot; <code>24,576</code> iterations.
-              Satellite mini-set outside period-1/2 culling: <strong>361.64 ms</strong> native CPU SIMD compute (<strong>343,979 bytes</strong>).
+              CPU SIMD: <strong>372.00 ms</strong> vs. RTX 3060 Ti: <strong>8.56 ms</strong> (<strong>43.5&times;</strong>; native <code>sm_86</code>: <strong>8.65 ms</strong> / <strong>43.6&times;</strong>).
             </p>
           </div>
         </article>
       </div>
 
       <div class="card" style="margin-top: 1.5rem;">
-        <h3>CPU SIMD vs. GPU Comparison Benchmark (<code>--compare</code>)</h3>
+        <h3>CPU SIMD vs. RTX 3060 Ti Benchmark (<code>--compare</code>)</h3>
         <p style="margin-bottom: 0.75rem;">
-          Run <code>mojo run -I . main.mojo --compare</code> (or compile with <code>--target-accelerator sm_86</code> for RTX 3060 Ti) to benchmark all four workloads side-by-side. On the i7-8700 test host, GPU execution is ready at compile time (<code>sm_86</code> builds cleanly) and awaits an active <code>nvidia</code> kernel module for the running kernel (<code>7.0.0-44-generic</code> currently lacks the <code>nvidia</code> driver module).
+          Measured live via <code>mojo run -I . main.mojo --compare</code> (and native <code>--target-accelerator sm_86</code>) on an Intel Core i7-8700 (6C/12T, 8-wide <code>Float32</code> SIMD) paired with an NVIDIA GeForce RTX 3060 Ti (Driver <code>595.112.07</code>, CUDA <code>13.2</code>). GPU times include the <code>1.44 MB</code> device-to-host RGB copy after a one-time warmup.
         </p>
         <pre class="code">SVGA (800x600) Compute Benchmark Comparison
 CPU: CPU (8-wide Float32 SIMD)
-GPU: unavailable (Failed to initialize NVML: 9 — host kernel lacks nvidia module)
+GPU: NVIDIA GeForce RTX 3060 Ti
 
 Preset             | Max Iters | CPU SIMD     | GPU          | Speedup
 -------------------+-----------+--------------+--------------+--------
-Full Set           | 300       | 2.93 ms      | n/a          | n/a
-Seahorse Valley    | 512       | 13.98 ms     | n/a          | n/a
-Elephant Valley    | 16384     | 73.90 ms     | n/a          | n/a
-Antenna Mini-Brot  | 24576     | 361.64 ms    | n/a          | n/a</pre>
+Full Set           | 300       | 3.02 ms      | 1.01 ms      | 3.0x
+Seahorse Valley    | 512       | 12.58 ms     | 1.16 ms      | 10.8x
+Elephant Valley    | 16384     | 71.73 ms     | 2.68 ms      | 26.8x
+Antenna Mini-Brot  | 24576     | 372.00 ms    | 8.56 ms      | 43.5x</pre>
       </div>
     </section>
 
@@ -887,22 +887,22 @@ Antenna Mini-Brot  | 24576     | 361.64 ms    | n/a          | n/a</pre>
       full: {
         img: "assets/mandelbrot_svga.jpg",
         desc: "center=(-0.68, 0.0), span=3.1, 300 iterations",
-        meta: "2.93 ms compute · 140.3 KB JPEG"
+        meta: "1.01 ms GPU / 3.02 ms CPU · 140.3 KB"
       },
       seahorse: {
         img: "assets/seahorse_svga.jpg",
         desc: "center=(-0.743643887, 0.131825904), span=0.015, 512 iterations",
-        meta: "13.98 ms compute · 491.0 KB JPEG"
+        meta: "1.16 ms GPU / 12.58 ms CPU (10.8×) · 491.0 KB"
       },
       elephant: {
         img: "assets/elephant_svga.jpg",
         desc: "center=(0.2745, 0.0048), span=0.0085, 16,384 iterations",
-        meta: "73.90 ms compute · 237.0 KB JPEG"
+        meta: "2.68 ms GPU / 71.73 ms CPU (26.8×) · 237.0 KB"
       },
       minibrot: {
         img: "assets/minibrot_svga.jpg",
         desc: "center=(-0.1575, 1.0328), span=0.024, 24,576 iterations",
-        meta: "361.64 ms compute · 344.0 KB JPEG"
+        meta: "8.56 ms GPU / 372.00 ms CPU (43.5×) · 344.0 KB"
       },
       ascii: {
         img: null,

@@ -86,16 +86,16 @@ mojo run -I . main.mojo --compare
 
 ### Benchmark Progression (800×600 SVGA)
 
-Measured on an Intel Core i7-8700 (6C/12T, 8-wide `Float32` SIMD, native binary compiled with `mojo build`):
+Measured on an **Intel Core i7-8700** (6C/12T, 8-wide `Float32` SIMD) vs. **NVIDIA GeForce RTX 3060 Ti** (Driver `595.112.07`, CUDA `13.2`), warm kernel timings via `--compare`:
 
-| Preset | Max Iterations | CPU SIMD Compute |
-| :--- | ---: | ---: |
-| Full Set | 300 | 2.93 ms |
-| Seahorse Valley | 512 | 13.98 ms |
-| Elephant Valley | 16,384 | 73.90 ms |
-| Antenna Mini-Brot | 24,576 | 361.64 ms |
+| Preset | Max Iterations | CPU SIMD (JIT / `sm_86`) | RTX 3060 Ti GPU | Speedup |
+| :--- | ---: | ---: | ---: | ---: |
+| Full Set | 300 | 3.02 ms / 4.36 ms | 1.01 ms / 0.98 ms | **3.0× / 4.4×** |
+| Seahorse Valley | 512 | 12.58 ms / 16.24 ms | 1.16 ms / 1.15 ms | **10.8× / 14.1×** |
+| Elephant Valley | 16,384 | 71.73 ms / 72.97 ms | 2.68 ms / 2.63 ms | **26.8× / 27.8×** |
+| Antenna Mini-Brot | 24,576 | 372.00 ms / 376.92 ms | 8.56 ms / 8.65 ms | **43.5× / 43.6×** |
 
-> **GPU comparison note**: On this test host, the kernel binary compiled cleanly for `--target-accelerator sm_86` (RTX 3060 Ti), while runtime GPU execution reported `Failed to initialize NVML: 9` because the running kernel (`7.0.0-44-generic`) lacked a matching `nvidia` kernel module (`linux-modules-nvidia-595-open` was only installed for `7.0.0-31-generic`). Run `mojo build --target-accelerator sm_86 -I . main.mojo -o mandelbrot-cli && ./mandelbrot-cli --compare` on a host with an active CUDA/ROCm driver to record live GPU speedups.
+*(Note: GPU timings include device-to-host transfer of the `1.44 MB` RGB frame after a one-time warmup; cold first-launch CUDA JIT compilation takes ~580 ms.)*
 
 ### Build a Native Executable
 

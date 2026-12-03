@@ -1,6 +1,6 @@
 [project]
 name = "mandelbrot-mojo"
-version = "0.2.0"
+version = "0.3.0"
 description = "Render the Mandelbrot set as ASCII art or SVGA JPEG using Mojo with CPU SIMD and GPU acceleration"
 readme = "README.md"
 requires-python = ">=3.10"

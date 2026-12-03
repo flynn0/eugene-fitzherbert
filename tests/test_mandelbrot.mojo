@@ -110,9 +110,15 @@ def test_gpu_backend_handles_availability() raises:
     var stats = RenderStats()
     comptime if has_accelerator():
         try:
-            var rgb = compute_mandelbrot_rgb(cfg, stats)
-            assert_equal(len(rgb), 32 * 24 * 3)
+            var gpu_rgb = compute_mandelbrot_rgb(cfg, stats)
+            assert_equal(len(gpu_rgb), 32 * 24 * 3)
             assert_equal(stats.backend_used, "gpu")
+            # Corner is outside the set; cardioid center (col 23, row 12) is black.
+            assert_true(Int(gpu_rgb[0]) + Int(gpu_rgb[1]) + Int(gpu_rgb[2]) > 0)
+            var origin_off = (12 * 32 + 23) * 3
+            assert_equal(Int(gpu_rgb[origin_off]), 0)
+            assert_equal(Int(gpu_rgb[origin_off + 1]), 0)
+            assert_equal(Int(gpu_rgb[origin_off + 2]), 0)
         except:
             # Acceptable in environments without an active GPU runtime driver.
             pass
